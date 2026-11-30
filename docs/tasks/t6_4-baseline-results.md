@@ -1,9 +1,12 @@
-# Task: T6.4 (partial): Full Video Games baseline results
+# Task: T6.4: Full Video Games baseline results
 
-Status: B0 through B3, H0, and T0 are done on the real `t1` test set. Every
-tuned model received a 9-trial validation budget on `t0`. B2 is run with seeds
-7, 17, and 27; H0 and T0 use the seed-7 BPR model. See the H0 and T0 update at
-the end.
+Status: done. B0 through B3, B5, H0, and T0 are evaluated on the real `t1` test set
+(all-target and game-target slices), with real metric artifacts and manifests wired
+into the [T7.5 report bundle](t7_5-report-and-demo.md). Every tuned model received
+a 9-trial validation budget on `t0`. B2 is run with seeds 7, 17, and 27; H0 and T0
+use the seed-7 BPR model. (B4 aspect-only was superseded by H0/T0 aspect-ablation
+under [ADR-0016](../adr/0016-recent-popularity-baseline.md) and
+[ADR-0018](../adr/0018-explanation-first-research-focus.md).)
 
 ## Lineage
 

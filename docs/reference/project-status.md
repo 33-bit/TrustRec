@@ -1,57 +1,29 @@
 # Project status and evidence boundary
 
-This record describes the project on 2026-10-04. A pilot is a limited dataset for development. A design target is not a measured result.
+This record describes the project on 2026-11-25. Every task in [`backlog.md`](../tasks/backlog.md) (`T0.1` through `T8.1`, including `T6.4` and `T7.5`) is complete. A design target is not a measured result; every reported claim links to a manifest and hash.
 
-## Completed work
+## Completed data and NLP work
 
-The repository contains tools, contracts, ADRs, specs, plans, and tasks. The team created a full Video Games profile and a deterministic filtered benchmark snapshot. Snapshot code now validates IDs, cutoffs, ordering, metadata scope, repeated user-item pairs, duplicate groups, and source hashes. Leakage checks cover timestamps, target IDs, metadata, evaluation sets, and frozen pseudo-test use.
+The repository contains tools, contracts, ADRs, specs, plans, and tasks. Snapshot code validates IDs, cutoffs, ordering, metadata scope, repeated user-item pairs, duplicate groups, and source hashes. Leakage checks cover timestamps, target IDs, metadata, evaluation sets, and frozen pseudo-test use.
 
-The team completed T1.1, T1.2, and T1.3 for the full manifest `video_games-full-d6c4efeb74aa`. The scan reads 4,624,615 reviews and 137,269 metadata rows. The final tables contain 1,717,097 interactions, 49,749 items, 1,031,539 users, and 100% metadata coverage. The leakage checker passed.
+- **Full snapshot (`T1.1`–`T1.3`)**: `video_games-full-d6c4efeb74aa` scans 4,624,615 reviews and 137,269 metadata rows, keeping 1,717,097 interactions, 49,749 items, 1,031,539 users, and 100% metadata coverage.
+- **Game-only view (`ADR-0021`, `ADR-0022`, `T8.1`)**: `video_games-full-d6c4efeb74aa-games` removes 222 store-credit items and 1,015 hardware/accessory items at `t1`, leaving 1,434,666 fit interactions and 60,249 test targets across 47,307 eligible test users.
+- **Aspect labels (`T2.1`–`T2.3`, `T6.2`)**: `gpt-6-luna` labeled all 1,545,387 pre-`T1` reviews (3,490,130 curated labels, 0 text/offset mismatches). `T2.2` froze an independent 100-unit `llm_pseudo_test` split, and `T2.3` recorded dictionary (`0.5085` aspect micro F1) and TF-IDF + Linear SVM (`0.0920`) pseudo-label consistency.
 
-The team completed T2.1 by rebuilding and validating the 100-unit LLM development pilot from pre-`T0` reviews in the full snapshot. It uses `development_pilot` and `llm_silver`. The CSV and JSONL artifacts share exact provenance and evidence checks.
+## Completed ranking, explanation, and audit work
 
-The team completed T2.2 with an independent frozen `llm_pseudo_test` split from the full snapshot. It contains 100 units and 189 aspect labels. The manifest excludes pilot reviews and duplicate groups. It locks source, prompt, model, and artifact hashes. The validator reported 100 valid units.
+- **Full-catalog evaluation (`T6.4`, `ADR-0017`)**: On all 61,775 `t1` users, ADR-0017 H0 reaches NDCG@10 `0.1071` (+0.0007 over B5 60d at `0.1064`), with B3 PPR at `0.0284`, B0 at `0.0268`, B2 at `0.0264`, and B1 at `0.0256`. Removing the aspect term leaves H0 within +0.0001 NDCG@10, leading to [ADR-0018](../adr/0018-explanation-first-research-focus.md) (explanations as the primary contribution).
+- **Game-only evaluation (`T8.1`, `ADR-0022`)**: On 47,307 game-only `t1` users, the reselected H0 (graph 0.4, recency 0.4, aspect 0.2, 30-day window) reaches NDCG@10 `0.0238` (+0.0009 [+0.0005, +0.0013] over B5 30d at `0.0229`, Recall@10 `0.0515`, NDCG@5 `0.0168`, NDCG@20 `0.0369`), satisfying the ADR-0018 guardrail.
+- **Explanations and faithfulness (`T7.1`, `T7.2`, `T8.1`)**: For the game-only H0 top-10 (`473,070` recommendations), `99.60%` carry a supported claim pre-verification; `98.20%` of `60,607` aspect-scored claims pass the evidence-removal faithfulness test (`14.39%` leave top-10 on cited removal vs `1.33%` on random removal).
+- **Passage verification and independent audit (`T7.3`, `T8.1`, `ADR-0020`)**: Verified locally across all `6,843` displayed claims via `gpt-6.1-sol` (`adr0020-passage-verify-batch-v1`, keeping `6,746` claims / `99.57%` recommendation coverage) and audited across `330` claims via `deepseek-v4-pro` (`86.7%` stratified derived support, `93.3%` / `90.4%` exposure-weighted top-30 support, `952/952` traceable passages, reported as LLM agreement rather than human ground truth).
 
-## Completed evaluation work
+## Completed demo and reproducibility bundle (`T7.5`)
 
-The team completed T5.1 with pure ranking metrics, paired user bootstrap
-intervals, temporal case construction, popularity and sparse-history slices,
-lineage validation, and a JSON Lines evaluation runner. Fixture tests cover
-the metric formulas, set equality, exclusion reasons, and manifest hashes.
+- **Real-data Streamlit demo (`app/demo.py`, `app/streamlit_app.py`, `scripts/build_demo_bundle.py`)**: `artifacts/demo/games_t1_demo_bundle.json` serves 4 real showcase users from the verified game-only `t1` outputs (`39/39` supported claims `display_verified: true`, supporting/opposing passages, refusal reasons, cold-start general-description warnings, interactive temporary priorities, 3-hop PageRank graph paths, and Tab 2 accuracy, ADR-0020 verification, and `deepseek-v4-pro` audit tables). `app/demo_bundle.json` remains checked in as the synthetic fallback.
+- **Reproducibility report bundle (`configs/report_bundle.json`, `scripts/package_report.py`)**: `reports/generated/t7-5-verified/` (`t7-5-trustrec-report-v3`, manifest [`t7_5_reproducibility.manifest.json`](../tasks/t7_5_reproducibility.manifest.json)) packages all real explanation, ADR-0020 verification, independent audit (`copy: false`), game-only accuracy, full-catalog accuracy, snapshot, NLP consistency, and demo lineage records with verified SHA-256 checksums and zero `external_pending` runs, while preserving [`t5_3_reproducibility.manifest.json`](../tasks/t5_3_reproducibility.manifest.json) untouched per ADR-0011.
 
-The full-category evaluation command is recorded in [T5.1](../tasks/t5_1-evaluation.md).
-Generated Parquet tables and model ranking files remain external to Git, so
-full Video Games metric values are not stored in this repository.
+## Evidence boundaries
 
-## Completed demo work
-
-The team completed T5.2 with a prepared-artifact service and a Streamlit view.
-The view selects a low-history user, snapshot, model, K, and temporary aspect
-priorities. It compares baseline and TrustRec rankings, shows score parts,
-shows source evidence and support states, and keeps lineage fields visible.
-The checked-in fallback bundle has SHA-256
-`841ba49dd421b1f350bf370b15dfceff5550c1edd5bbc7d73f80c5daefea3285`.
-The fallback is synthetic and does not support a production metric claim.
-
-The team completed T5.3 with a deterministic report packager. The package
-records claim pointers, run manifests, commands, source hashes, and external
-artifact states. The default report includes the snapshot and NLP evidence,
-the synthetic demo marker, and the missing recommendation result as a limit.
-
-## Open work
-
-NLP consistency results are recorded in [T2.3](../tasks/t2_3-nlp-baselines.md).
-T4.1 provides snapshot-scoped evidence profiles, shared hybrid normalization,
-H0, and T0. T4.2 provides claim selection, abstention, and deterministic
-evidence-removal audit artifacts. T5.3 remains open.
-
-No final human gold dataset exists. Manual labeling is not required for the Amazon Reviews 2023 corpus. Recommendation results must use real Amazon temporal interactions and ratings. The full recommendation metric table remains external until the T5.1 ranking inputs are available.
-
-## Scale work (2026-11-02)
-
-T6.1 makes B0 through B3 and the evaluator run on the full snapshot. See
-[ADR-0014](../adr/0014-sparse-rankers-and-compact-candidates.md) and
-[T6.1](../tasks/t6_1-scalable-rankings.md). BPR MF now trains with mini-batch
-SGD, so its scores differ from earlier per-pair SGD runs. No full Video Games
-ranking or metric file exists yet. Full-corpus aspect evidence (T6.2), batch
-H0 and T0 rows (T6.3), and the full evaluation (T6.4) remain open.
+- Generated Parquet tables, rankings, model weights, and report bundles stay outside Git per [ADR-0008](../adr/0008-external-artifact-boundary.md).
+- Manual human gold labeling is not required; a 30-claim stratified CSV (`reports/generated/t7-5-human-check-sample.csv`) is exported outside Git for spot-check review.
+- Verification caches (`verifier_cache_gpt-6.1-sol.jsonl`) and judge outputs containing raw review excerpts stay external outside Git (`availability: "external"`, `"copy": false` on `game_independent_audit`).

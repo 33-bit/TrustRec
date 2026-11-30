@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: install format lint test check demo report validate leakage snapshot-full
+.PHONY: install format lint test check demo demo-real report validate leakage snapshot-full
 
 install:
 	$(PYTHON) -m pip install --requirement requirements.lock
@@ -33,5 +33,8 @@ snapshot-full:
 demo:
 	streamlit run app/streamlit_app.py
 
+demo-real:
+	TRUSTREC_DEMO_BUNDLE=artifacts/demo/games_t1_demo_bundle.json streamlit run app/streamlit_app.py
+
 report:
-	PYTHONPATH=src $(PYTHON) scripts/package_report.py --spec configs/report_bundle.json --output-dir reports/generated/t5-3
+	PYTHONPATH=src $(PYTHON) scripts/package_report.py --spec configs/report_bundle.json --output-dir reports/generated/t7-5-verified

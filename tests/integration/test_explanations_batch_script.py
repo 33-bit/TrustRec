@@ -355,6 +355,100 @@ def test_verification_writes_a_judgeable_folder_and_abstains_on_rejected_claims(
     assert calls == [] and again["displayed_claims_kept"] == summary["displayed_claims_kept"]
 
 
+def test_verification_supports_batched_mode_and_cache_reuse(tmp_path: Path) -> None:
+    from scripts.verify_explanation_passages import verify_explanations
+
+    from trustrec.explanations.verify import VERIFY_BATCH_PROMPT, VERIFY_BATCH_PROMPT_VERSION
+    from trustrec.nlp.llm_labeler import ChatClient
+
+    manifest, evidence = _snapshot(tmp_path)
+    ranking = tmp_path / "h0.jsonl"
+    run_hybrids(
+        manifest,
+        cutoff_name="t1",
+        evidence_path=evidence,
+        configs=[H0],
+        output_paths=[ranking],
+        k=10,
+        scorer_settings=SETTINGS,
+        **COMPONENTS,
+    )
+    run_explanations(
+        manifest,
+        evidence_path=evidence,
+        ranking_path=ranking,
+        config=H0,
+        scorer_settings=SETTINGS,
+        output_dir=tmp_path / "explanations",
+        k=5,
+        thresholds=ClaimThresholds(min_distinct_authors=2),
+        **COMPONENTS,
+    )
+    calls = []
+
+    def post(*args, **kwargs):
+        assert kwargs["json"]["messages"][0]["content"] == VERIFY_BATCH_PROMPT
+        message = json.loads(kwargs["json"]["messages"][1]["content"])
+        calls.append(message)
+        answer = {
+            "claims": [
+                {
+                    "claim_id": claim["claim_id"],
+                    "passages": [
+                        {
+                            "id": p["id"],
+                            "about_aspect": claim["aspect"] != "graphics",
+                            "polarity": "positive" if "great" in p["text"] else "negative",
+                            "about_product": True,
+                        }
+                        for p in claim["passages"]
+                    ],
+                }
+                for claim in message["claims"]
+            ]
+        }
+
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {"choices": [{"message": {"content": json.dumps(answer)}}], "usage": {}}
+
+        return Response()
+
+    client = ChatClient(
+        api_key="k",
+        model_id="verifier",
+        post=post,
+        reasoning_effort=None,
+        system_prompt=VERIFY_BATCH_PROMPT,
+    )
+    cache = tmp_path / "verdicts_batch.jsonl"
+    summary = verify_explanations(
+        tmp_path / "explanations",
+        tmp_path / "verified_batch",
+        client=client,
+        cache_path=cache,
+        workers=2,
+        batch_size=2,
+    )
+    assert summary["verifier"]["prompt_version"] == VERIFY_BATCH_PROMPT_VERSION
+    assert summary["verifier"]["batch_size"] == 2
+    assert summary["displayed_claims_kept"] < summary["displayed_claims"]
+    assert len(calls) > 0
+
+    calls.clear()
+    again = verify_explanations(
+        tmp_path / "explanations",
+        tmp_path / "verified_batch_2",
+        client=client,
+        cache_path=cache,
+        batch_size=2,
+    )
+    assert calls == []
+    assert again["displayed_claims_kept"] == summary["displayed_claims_kept"]
+
+
 def test_non_game_items_get_no_aspect_claims(tmp_path: Path) -> None:
     manifest, evidence = _snapshot(tmp_path)
     ranking = tmp_path / "h0.jsonl"

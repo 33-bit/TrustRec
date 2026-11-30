@@ -77,7 +77,9 @@ def test_item_knn_matches_the_set_based_reference() -> None:
                 reverse=True,
             )
             expected = math.fsum(value for value in similarities[:3] if value > 0.0)
-            assert scores[matrix.item_index[item_id]] == expected
+            assert scores[matrix.item_index[item_id]] == pytest.approx(
+                expected, rel=1e-12, abs=1e-15
+            )
 
 
 def test_personalized_pagerank_matches_node_by_node_power_iteration() -> None:

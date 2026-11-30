@@ -171,3 +171,46 @@ All 950 cited passages trace to their source text.
 - **Accuracy contribution of aspects.** Aspect evidence still adds no
   measurable accuracy (+0.00008, interval includes 0). Its value in this
   system is explanation, not ranking.
+
+## K=5, K=20, and coverage by popularity and age (2026-11-25)
+
+Regenerated from the locked game-only `t1` pipeline in [T7.5](t7_5-report-and-demo.md):
+
+| Model | NDCG@5 | NDCG@10 | NDCG@20 | Recall@5 | Recall@10 | Recall@20 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `h0_fixed_hybrid` | 0.0168 | **0.0238** | 0.0369 | 0.0308 | **0.0515** | 0.1027 |
+| `h0_no_aspect` | 0.0166 | 0.0237 | 0.0367 | 0.0303 | 0.0515 | 0.1022 |
+| `t0_trustrec` | 0.0167 | 0.0237 | 0.0367 | 0.0305 | 0.0513 | 0.1021 |
+| `b5_recent_popularity` (30d) | 0.0160 | 0.0229 | 0.0359 | 0.0299 | 0.0504 | 0.1011 |
+| `b3_ppr` | 0.0110 | 0.0160 | 0.0234 | 0.0153 | 0.0305 | 0.0583 |
+| `b2_bpr_mf` (seed 7) | 0.0098 | 0.0146 | 0.0220 | 0.0137 | 0.0285 | 0.0565 |
+| `b0_most_popular` | 0.0098 | 0.0146 | 0.0221 | 0.0137 | 0.0284 | 0.0566 |
+| `b1_item_knn` | 0.0095 | 0.0142 | 0.0211 | 0.0132 | 0.0274 | 0.0536 |
+
+Pre-verification explanation coverage (`473,070` recommendations) by item popularity and item age:
+
+| Bucket | Recommendations | Supported | Insufficient support |
+| --- | --- | --- | --- |
+| Popularity `1-9` | 917 | 21.8% | 78.2% |
+| Popularity `10-99` | 130,200 | 99.5% | 0.5% |
+| Popularity `100-999` | 187,014 | 99.7% | 0.3% |
+| Popularity `>=1000` | 154,939 | 100.0% | 0.0% |
+| Item age `<60d` | 173,702 | 99.8% | 0.2% |
+| Item age `60-364d` | 129,884 | 99.8% | 0.2% |
+| Item age `1-3y` | 92,741 | 99.8% | 0.2% |
+| Item age `>=3y` | 76,743 | 98.6% | 1.4% |
+
+## Verified display passages and independent audit on the locked run (2026-11-26)
+
+Regenerated ADR-0020 verification and cross-vendor judge audit on `artifacts/explanations/games_t1_h0_k10` (packaged in [T7.5](t7_5-report-and-demo.md)):
+
+- **Verification (`gpt-6.1-sol`, `adr0020-passage-verify-batch-v1`, `--batch-size 8`, temperature 0)**: Summary SHA-256 `4e68ce233de2bc9e89314b011fab2e6773b7d8e14e3347c6816155996dbb4efc`. Kept **6,746 of 6,843** displayed claims (`98.58%`) and **471,058 of 471,200** views (`99.97%`), leaving **99.57%** of all `473,070` recommendations supported (`positive` `4,450 / 4,490`, `conflicting` `1,639 / 1,683`, `negative` `657 / 670`).
+- **Independent judge audit (`deepseek-v4-pro`, `t7.3-claim-judge-v1`, reasoning off, temperature 0, seed 7)**: 330 requests (`135,484` input / `38,729` output tokens, 0 failures), SHA-256 `f98e65fd499d1660b179390fd6c5dfe3332e2e4ea2feb91c3d182f25e288a694`. All `952` cited passages trace to their source review text (`100%`). Results below report LLM agreement rather than human ground truth:
+
+| Stratum | Claims | Aspect correct | About the product | Polarity agrees with label | Derived support |
+| --- | --- | --- | --- | --- | --- |
+| All direction strata | 300 | 94.8% | 100.0% | 91.5% | 86.7% |
+| Positive | 100 | 97.2% | 100.0% | 93.6% | 88.0% |
+| Negative | 100 | 91.9% | 100.0% | 90.1% | 80.0% |
+| Mixed | 100 | 95.3% | 100.0% | 91.0% | 92.0% |
+| Top 30 by exposure | 30 | 92.1% | 100.0% | 92.1% | 93.3% (`90.4%` weighted by exposure) |

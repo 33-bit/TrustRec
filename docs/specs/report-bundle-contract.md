@@ -29,7 +29,7 @@ Never replace a completed experiment to reproduce an old result.
 
 Each run names a unique `run_id`, `manifest_artifact`, `command_id`, and `evidence_role`.
 It can also name a `metrics_artifact`.
-Evidence roles are `snapshot`, `recommendation_test`, `llm_pseudo_test`, `synthetic`, and `design`.
+Evidence roles are `snapshot`, `recommendation_test`, `explanation_test`, `explanation_audit`, `llm_pseudo_test`, `synthetic`, and `design`.
 A run ID must match its manifest.
 A snapshot uses its `snapshot_id` as the run ID when its manifest has no run ID.
 Other runs require `status: complete`.

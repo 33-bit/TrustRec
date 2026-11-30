@@ -36,6 +36,15 @@ def test_report_bundle_schema_declares_manifest_and_claim_fields() -> None:
         "model_hashes",
         "code_revision",
     } <= set(schema["$defs"]["run"]["required"])
+    assert set(schema["$defs"]["run"]["properties"]["evidence_role"]["enum"]) >= {
+        "snapshot",
+        "recommendation_test",
+        "explanation_test",
+        "explanation_audit",
+        "llm_pseudo_test",
+        "synthetic",
+        "design",
+    }
     assert {"claim_id", "kind", "statement", "run_id", "evidence"} <= set(
         schema["$defs"]["claim"]["required"]
     )

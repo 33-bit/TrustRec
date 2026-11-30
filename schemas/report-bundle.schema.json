@@ -84,7 +84,7 @@
       ],
       "properties": {
         "run_id": {"type": "string", "minLength": 1},
-        "evidence_role": {"enum": ["snapshot", "recommendation_test", "llm_pseudo_test", "synthetic", "design"]},
+        "evidence_role": {"enum": ["snapshot", "recommendation_test", "explanation_test", "explanation_audit", "llm_pseudo_test", "synthetic", "design"]},
         "command_id": {"type": "string", "minLength": 1},
         "manifest_artifact": {"type": "string", "minLength": 1},
         "metrics_artifact": {"type": ["string", "null"]},

@@ -22,7 +22,15 @@ class BundleError(ValueError):
 
 IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 CLAIM_KINDS = {"measured", "design", "limitation", "synthetic"}
-EVIDENCE_ROLES = {"snapshot", "recommendation_test", "llm_pseudo_test", "synthetic", "design"}
+EVIDENCE_ROLES = {
+    "snapshot",
+    "recommendation_test",
+    "explanation_test",
+    "explanation_audit",
+    "llm_pseudo_test",
+    "synthetic",
+    "design",
+}
 AVAILABILITY = {"required", "external"}
 RUN_AVAILABILITY = {"available", "external_pending"}
 MISSING_HASH_VALUES = {None, "", "unavailable"}
@@ -247,7 +255,12 @@ def _manifest_summary(
         cutoffs = {"cutoff": cutoff} if cutoff else {}
     configuration_hash = source.get("configuration_hash") or source.get("config_sha256")
     configuration_hash = configuration_hash or metric_source.get("configuration_hash")
-    model_hashes = source.get("model_hashes") or metric_source.get("model_hashes") or {}
+    model_hashes = (
+        source.get("model_hashes")
+        or source.get("component_model_hashes")
+        or metric_source.get("model_hashes")
+        or {}
+    )
     metric_models = metric_source.get("models")
     if metric_models and not isinstance(metric_models, Mapping):
         raise BundleError(f"run {run['run_id']} metrics models must be an object")
@@ -265,8 +278,27 @@ def _manifest_summary(
     if not isinstance(metric_bootstrap, Mapping):
         raise BundleError(f"run {run['run_id']} metrics bootstrap must be an object")
     llm_provenance = metric_source.get("pseudo_test_label_provenance") or source.get(
-        "pseudo_test_label_provenance", {}
+        "pseudo_test_label_provenance"
     )
+    if not llm_provenance and isinstance(source.get("judge"), Mapping):
+        judge = source["judge"]
+        llm_provenance = {
+            "model_id": judge.get("model_id", "unavailable"),
+            "model_revision": judge.get("model_revision", "unavailable"),
+            "prompt_version": judge.get("prompt_version", "unavailable"),
+            "temperature": judge.get("temperature", "unavailable"),
+            "seed": judge.get("seed", "unavailable"),
+        }
+    elif not llm_provenance and isinstance(source.get("verifier"), Mapping):
+        verifier = source["verifier"]
+        llm_provenance = {
+            "model_id": verifier.get("model_id", "unavailable"),
+            "model_revision": verifier.get("model_revision", "unavailable"),
+            "prompt_version": verifier.get("prompt_version", "unavailable"),
+            "temperature": verifier.get("temperature", "unavailable"),
+            "seed": verifier.get("seed", "unavailable"),
+        }
+    llm_provenance = llm_provenance or {}
     if not isinstance(llm_provenance, Mapping):
         raise BundleError(f"run {run['run_id']} LLM provenance must be an object")
     return {
@@ -360,6 +392,8 @@ def _validate_run(
         actual_run_id = manifest.get("run_id")
         if role == "snapshot":
             actual_run_id = actual_run_id or manifest.get("snapshot_id")
+        if role in {"explanation_test", "explanation_audit"}:
+            actual_run_id = actual_run_id or run_id
         if role == "synthetic" and actual_run_id is None:
             metric_run_ids = {
                 row.get("run_id") for row in manifest.get("metrics", []) if isinstance(row, Mapping)
@@ -367,11 +401,27 @@ def _validate_run(
             actual_run_id = run_id if metric_run_ids == {run_id} else None
         if actual_run_id != run_id:
             raise BundleError(f"run {run_id} does not match its manifest run_id")
-        _identifier(manifest.get("snapshot_id"), f"run {run_id}.snapshot_id")
-        if not re.fullmatch(r"[0-9a-f]{64}", str(manifest.get("dataset_hash", ""))):
-            raise BundleError(f"run {run_id} needs a SHA-256 dataset_hash")
+        if role != "explanation_audit" or manifest.get("snapshot_id") is not None:
+            _identifier(manifest.get("snapshot_id"), f"run {run_id}.snapshot_id")
+        if role != "explanation_audit" or manifest.get("dataset_hash") is not None:
+            if not re.fullmatch(r"[0-9a-f]{64}", str(manifest.get("dataset_hash", ""))):
+                raise BundleError(f"run {run_id} needs a SHA-256 dataset_hash")
         if role != "snapshot" and manifest.get("status") != "complete":
             raise BundleError(f"run {run_id} manifest status is not complete")
+        if role == "explanation_test":
+            checks = manifest.get("checks")
+            if (
+                not isinstance(checks, Mapping)
+                or checks.get("ranking_matches_saved_file") is not True
+            ):
+                raise BundleError(f"run {run_id} explanation checks must confirm ranking match")
+            if not isinstance(manifest.get("metrics"), Mapping):
+                raise BundleError(f"run {run_id} explanation summary must contain metrics")
+        if role == "explanation_audit":
+            if not isinstance(manifest.get("verifier"), Mapping) and not isinstance(
+                manifest.get("judge"), Mapping
+            ):
+                raise BundleError(f"run {run_id} explanation audit must record verifier or judge")
         if metrics is not None:
             metric_run_id = metrics.get("run_id")
             if role == "synthetic" and metric_run_id is None:
@@ -631,6 +681,53 @@ def _render_commands(commands: Sequence[Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _measured_group(claim: Mapping[str, Any]) -> tuple[int, str, str]:
+    role = str(claim.get("evidence_role", ""))
+    snapshot_id = str(claim.get("run", {}).get("snapshot_id", "unavailable"))
+    if role in {"explanation_test", "explanation_audit"}:
+        return (0, "Primary results: Explanations (ADR-0018)", "explanation")
+    if role == "recommendation_test":
+        if snapshot_id.endswith("-games"):
+            return (
+                1,
+                f"Accuracy guardrail: Game-only view (`{snapshot_id}`, ADR-0022)",
+                snapshot_id,
+            )
+        return (2, f"Full-catalog accuracy context (`{snapshot_id}`, T6.4)", snapshot_id)
+    if role == "snapshot":
+        return (3, "Snapshots", "snapshot")
+    if role == "llm_pseudo_test":
+        return (4, "NLP pseudo-label consistency (T2.3)", "llm_pseudo_test")
+    return (5, "Other measured results", role)
+
+
+def _render_claim_lines(claim: Mapping[str, Any], heading_level: str = "###") -> list[str]:
+    lines = [f"{heading_level} {claim['claim_id']}", "", str(claim["statement"]), ""]
+    links = [
+        f"[run manifest]({claim['manifest_link']})",
+        f"[reproduction command]({claim['command_link']})",
+    ]
+    evidence_links = [
+        f"[{evidence['label']}]({evidence['artifact_link']}) = "
+        f"`{json.dumps(evidence['value'], ensure_ascii=False)}`"
+        for evidence in claim["evidence"]
+    ]
+    lines.append("Evidence: " + "; ".join(evidence_links) + ".")
+    lines.append("Lineage: " + ", ".join(links) + ".")
+    provenance = claim.get("run", {}).get("llm_provenance", {})
+    if provenance:
+        lines.append(
+            "LLM label provenance: "
+            f"model `{provenance.get('model_id', 'unavailable')}`, "
+            f"revision `{provenance.get('model_revision', 'unavailable')}`, "
+            f"prompt `{provenance.get('prompt_version', 'unavailable')}`, "
+            f"temperature `{provenance.get('temperature', 'unavailable')}`, "
+            f"seed `{provenance.get('seed', 'unavailable')}`."
+        )
+    lines.append("")
+    return lines
+
+
 def _render_report(
     title: str,
     claims: Sequence[Mapping[str, Any]],
@@ -649,31 +746,27 @@ def _render_report(
         if not selected:
             continue
         lines.extend([f"## {sections[kind]}", ""])
+        if kind == "measured":
+            groups = {_measured_group(claim) for claim in selected}
+            if len(groups) > 1:
+                ordered = sorted(
+                    enumerate(selected),
+                    key=lambda item: (
+                        _measured_group(item[1])[0],
+                        _measured_group(item[1])[2],
+                        item[0],
+                    ),
+                )
+                current_group: tuple[int, str, str] | None = None
+                for _, claim in ordered:
+                    group = _measured_group(claim)
+                    if group != current_group:
+                        current_group = group
+                        lines.extend([f"### {group[1]}", ""])
+                    lines.extend(_render_claim_lines(claim, heading_level="####"))
+                continue
         for claim in selected:
-            lines.extend([f"### {claim['claim_id']}", "", claim["statement"], ""])
-            links = [
-                f"[run manifest]({claim['manifest_link']})",
-                f"[reproduction command]({claim['command_link']})",
-            ]
-            evidence_links = []
-            for evidence in claim["evidence"]:
-                evidence_links.append(
-                    f"[{evidence['label']}]({evidence['artifact_link']}) = "
-                    f"`{json.dumps(evidence['value'], ensure_ascii=False)}`"
-                )
-            lines.append("Evidence: " + "; ".join(evidence_links) + ".")
-            lines.append("Lineage: " + ", ".join(links) + ".")
-            provenance = claim.get("run", {}).get("llm_provenance", {})
-            if provenance:
-                lines.append(
-                    "LLM label provenance: "
-                    f"model `{provenance.get('model_id', 'unavailable')}`, "
-                    f"revision `{provenance.get('model_revision', 'unavailable')}`, "
-                    f"prompt `{provenance.get('prompt_version', 'unavailable')}`, "
-                    f"temperature `{provenance.get('temperature', 'unavailable')}`, "
-                    f"seed `{provenance.get('seed', 'unavailable')}`."
-                )
-            lines.append("")
+            lines.extend(_render_claim_lines(claim, heading_level="###"))
     lines.extend(["## Sources and environment", ""])
     for record in source_records:
         status = "available" if record["exists"] else "external and unavailable"
@@ -752,6 +845,8 @@ def _copy_sources(
 ) -> None:
     source_dir = output_dir / "sources"
     for record in records:
+        if not record["is_environment"] and record.get("copy") is False:
+            continue
         copy = record["is_environment"] or record["artifact_id"] in manifest_ids
         if not copy or not record["exists"]:
             continue

@@ -440,3 +440,175 @@ def test_package_report_rejects_symlinked_source_paths(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="symbolic link"):
         package_report(spec, tmp_path / "bundle", repository_root=tmp_path, code_revision="fixture")
+
+
+def test_package_report_accepts_explanation_test_and_separates_snapshots(tmp_path: Path) -> None:
+    from trustrec.reporting.bundle import package_report, verify_bundle
+
+    spec = _write_fixture(tmp_path)
+    payload = json.loads(spec.read_text())
+
+    exp_summary = tmp_path / "exp_summary.json"
+    exp_summary.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "task": "T7.1",
+                "status": "complete",
+                "snapshot_id": "snap-1-games",
+                "dataset_hash": "e" * 64,
+                "cutoff_timestamp": "1970-01-02T00:00:00Z",
+                "configuration_hash": "f" * 64,
+                "checks": {"ranking_matches_saved_file": True},
+                "metrics": {"status_share": {"supported": 0.99}},
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    payload["artifacts"].append(
+        {
+            "artifact_id": "exp_summary",
+            "path": "exp_summary.json",
+            "sha256": _sha256(exp_summary),
+            "availability": "required",
+        }
+    )
+    payload["artifacts"].append(
+        {
+            "artifact_id": "external_audit",
+            "path": "external_audit.json",
+            "sha256": "a" * 64,
+            "availability": "external",
+        }
+    )
+    payload["runs"].append(
+        {
+            "run_id": "t8-exp-run",
+            "manifest_artifact": "exp_summary",
+            "command_id": "evaluate_fixture",
+            "evidence_role": "explanation_test",
+        }
+    )
+    payload["runs"].append(
+        {
+            "run_id": "t8-audit-run",
+            "manifest_artifact": "external_audit",
+            "command_id": "evaluate_fixture",
+            "evidence_role": "explanation_audit",
+            "availability": "external_pending",
+        }
+    )
+    payload["claims"].insert(
+        0,
+        {
+            "claim_id": "exp-supported",
+            "kind": "measured",
+            "statement": "99% of recommendations carry a supported claim.",
+            "run_id": "t8-exp-run",
+            "evidence": [
+                {
+                    "artifact_id": "exp_summary",
+                    "label": "supported share",
+                    "pointer": "/metrics/status_share/supported",
+                }
+            ],
+        },
+    )
+    payload["claims"].append(
+        {
+            "claim_id": "audit-external",
+            "kind": "limitation",
+            "statement": "The independent audit JSON is stored externally.",
+            "run_id": "t8-audit-run",
+            "evidence": [
+                {
+                    "artifact_id": "external_audit",
+                    "label": "external audit",
+                    "pointer": "/status",
+                }
+            ],
+        }
+    )
+    spec.write_text(json.dumps(payload), encoding="utf-8")
+
+    output = tmp_path / "bundle-exp"
+    manifest = package_report(spec, output, repository_root=tmp_path, code_revision="fixture")
+    assert manifest["status"] == "complete"
+    report_text = (output / "report.md").read_text(encoding="utf-8")
+    assert "### Primary results: Explanations (ADR-0018)" in report_text
+    assert report_text.index("exp-supported") < report_text.index("fixture-ndcg")
+    verify_bundle(output)
+
+
+def test_package_report_respects_copy_false_on_available_explanation_audit(tmp_path: Path) -> None:
+    from trustrec.reporting.bundle import package_report, verify_bundle
+
+    spec = _write_fixture(tmp_path)
+    payload = json.loads(spec.read_text(encoding="utf-8"))
+    audit_path = tmp_path / "audit.json"
+    audit_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "task": "T7.3",
+                "status": "complete",
+                "result_kind": "LLM agreement, not human judgment or ground truth",
+                "judge": {
+                    "model_id": "deepseek-v4-pro",
+                    "model_revision": "unavailable",
+                    "prompt_version": "t7.3-claim-judge-v1",
+                    "temperature": 0,
+                    "seed": 7,
+                },
+                "summary": {"all_direction_strata": {"claim_supported_derived": 0.91}},
+                "rows": [{"text": "RAW REVIEW EXCERPT MUST NOT BE COPIED"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload["artifacts"].append(
+        {
+            "artifact_id": "judge_audit",
+            "path": "audit.json",
+            "sha256": _sha256(audit_path),
+            "availability": "external",
+            "copy": False,
+        }
+    )
+    payload["runs"].append(
+        {
+            "run_id": "t8-audit-run",
+            "manifest_artifact": "judge_audit",
+            "command_id": "evaluate_fixture",
+            "evidence_role": "explanation_audit",
+        }
+    )
+    payload["claims"].append(
+        {
+            "claim_id": "audit-support",
+            "kind": "measured",
+            "statement": "LLM judge derived support is 91% (LLM agreement, not ground truth).",
+            "run_id": "t8-audit-run",
+            "evidence": [
+                {
+                    "artifact_id": "judge_audit",
+                    "label": "derived support",
+                    "pointer": "/summary/all_direction_strata/claim_supported_derived",
+                }
+            ],
+        }
+    )
+    spec.write_text(json.dumps(payload), encoding="utf-8")
+
+    output = tmp_path / "bundle-audit"
+    manifest = package_report(spec, output, repository_root=tmp_path, code_revision="fixture")
+    assert manifest["status"] == "complete"
+    assert not (output / "sources" / "judge_audit.json").exists()
+    assert "RAW REVIEW EXCERPT" not in (output / "claims.json").read_text(encoding="utf-8")
+    assert "RAW REVIEW EXCERPT" not in (output / "report.md").read_text(encoding="utf-8")
+    claims = json.loads((output / "claims.json").read_text(encoding="utf-8"))["claims"]
+    audit_claim = next(c for c in claims if c["claim_id"] == "audit-support")
+    assert audit_claim["evidence"][0]["value"] == 0.91
+    assert audit_claim["run"]["llm_provenance"]["model_id"] == "deepseek-v4-pro"
+    verify_bundle(output)

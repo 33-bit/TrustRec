@@ -1,3 +1,4 @@
+import json
 import random
 
 import pytest
@@ -264,6 +265,97 @@ def test_verified_display_keeps_only_on_aspect_passages_and_abstains_otherwise()
 
     with pytest.raises(ValueError, match="passage 1"):
         parse_verdicts('{"passages": [{"id": 0, "about_aspect": true, "polarity": "positive"}]}', 2)
+
+
+def test_verified_display_parses_fenced_and_batched_verdicts() -> None:
+    from trustrec.explanations.verify import (
+        parse_batch_verdicts,
+        parse_verdicts,
+        verify_batch_input,
+        verify_batch_prompt_hash,
+    )
+
+    fenced = (
+        '```json\n{"passages": [{"id": 0, "about_aspect": true, '
+        '"polarity": "positive", "about_product": true}]}\n```'
+    )
+    assert parse_verdicts(fenced, 1) == [
+        {"about_aspect": True, "polarity": "positive", "about_product": True}
+    ]
+
+    msg = json.loads(
+        verify_batch_input(
+            [
+                ("story", [{"text": "Great story."}, {"text": "LOVE IT"}]),
+                ("value", [{"text": "Worth every penny."}]),
+            ]
+        )
+    )
+    assert len(msg["claims"]) == 2
+    assert msg["claims"][0]["aspect"] == "story"
+    assert len(msg["claims"][0]["passages"]) == 2
+    assert len(verify_batch_prompt_hash()) == 64
+
+    batch_resp = json.dumps(
+        {
+            "claims": [
+                {
+                    "claim_id": 0,
+                    "passages": [
+                        {
+                            "id": 0,
+                            "about_aspect": True,
+                            "polarity": "positive",
+                            "about_product": True,
+                        },
+                        {
+                            "id": 1,
+                            "about_aspect": False,
+                            "polarity": "positive",
+                            "about_product": True,
+                        },
+                    ],
+                },
+                {
+                    "claim_id": 1,
+                    "passages": [
+                        {
+                            "id": 0,
+                            "about_aspect": True,
+                            "polarity": "positive",
+                            "about_product": True,
+                        }
+                    ],
+                },
+            ]
+        }
+    )
+    parsed = parse_batch_verdicts(batch_resp, [2, 1])
+    assert len(parsed) == 2
+    assert parsed[0][1]["about_aspect"] is False
+    assert parsed[1][0]["about_aspect"] is True
+
+    with pytest.raises(ValueError, match="claim 1"):
+        parse_batch_verdicts(
+            json.dumps(
+                {
+                    "claims": [
+                        {
+                            "claim_id": 0,
+                            "passages": [
+                                {
+                                    "id": 0,
+                                    "about_aspect": True,
+                                    "polarity": "positive",
+                                    "about_product": True,
+                                }
+                            ],
+                        }
+                    ]
+                }
+            ),
+            [1, 1],
+        )
 
 
 def test_item_scope_rules_follow_adr_0021() -> None:

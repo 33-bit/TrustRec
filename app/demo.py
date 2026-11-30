@@ -6,7 +6,7 @@ import json
 import math
 import os
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -14,60 +14,82 @@ from typing import Any
 DEFAULT_BUNDLE_PATH = Path(__file__).with_name("demo_bundle.json")
 SUPPORT_THRESHOLD = 0.25
 SUPPORTED_SCHEMA_VERSION = 1
+INTERACTIVE_COLD_ASPECT_WEIGHT = 0.2
+CLAIM_STATUSES = {"supported", "insufficient_support", "unavailable"}
+CLAIM_DIRECTIONS = {"positive", "negative", "conflicting", "neutral"}
+EVIDENCE_ROLES = {"supporting", "opposing"}
 
 
 class DemoValidationError(ValueError):
     """Raised when a prepared demo bundle does not meet the serving contract."""
 
 
-def _required_text(value: Any, field: str) -> str:
+def _required_text(value: Any, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise DemoValidationError(f"{field} must be a non-empty string")
+        raise DemoValidationError(f"{field_name} must be a non-empty string")
     return value
 
 
-def _finite_number(value: Any, field: str) -> float:
+def _optional_text(value: Any, field_name: str) -> str | None:
+    if value is None:
+        return None
+    return _required_text(value, field_name)
+
+
+def _finite_number(value: Any, field_name: str) -> float:
     if isinstance(value, bool):
-        raise DemoValidationError(f"{field} must be numeric")
+        raise DemoValidationError(f"{field_name} must be numeric")
     try:
         number = float(value)
     except (TypeError, ValueError) as error:
-        raise DemoValidationError(f"{field} must be numeric") from error
+        raise DemoValidationError(f"{field_name} must be numeric") from error
     if not math.isfinite(number):
-        raise DemoValidationError(f"{field} must be finite")
+        raise DemoValidationError(f"{field_name} must be finite")
     return number
 
 
-def _timestamp_text(value: Any, field: str) -> str:
-    timestamp = _required_text(value, field)
-    try:
-        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-    except ValueError as error:
-        raise DemoValidationError(f"{field} must be an ISO timestamp") from error
-    if parsed.tzinfo is None:
-        raise DemoValidationError(f"{field} must include a timezone")
-    return timestamp
-
-
-def _mapping(value: Any, field: str) -> Mapping[str, Any]:
-    if not isinstance(value, Mapping):
-        raise DemoValidationError(f"{field} must be an object")
+def _non_negative_int(value: Any, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise DemoValidationError(f"{field_name} must be a non-negative integer")
     return value
 
 
-def _number_map(value: Any, field: str) -> dict[str, float]:
-    source = _mapping(value, field)
+def _positive_int(value: Any, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise DemoValidationError(f"{field_name} must be a positive integer")
+    return value
+
+
+def _timestamp_text(value: Any, field_name: str) -> str:
+    timestamp = _required_text(value, field_name)
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise DemoValidationError(f"{field_name} must be an ISO timestamp") from error
+    if parsed.tzinfo is None:
+        raise DemoValidationError(f"{field_name} must include a timezone")
+    return timestamp
+
+
+def _mapping(value: Any, field_name: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise DemoValidationError(f"{field_name} must be an object")
+    return value
+
+
+def _number_map(value: Any, field_name: str) -> dict[str, float]:
+    source = _mapping(value, field_name)
     result: dict[str, float] = {}
     for key, raw_value in source.items():
-        name = _required_text(key, f"{field} key")
-        result[name] = _finite_number(raw_value, f"{field}.{name}")
+        name = _required_text(key, f"{field_name} key")
+        result[name] = _finite_number(raw_value, f"{field_name}.{name}")
     return result
 
 
-def _non_negative_number_map(value: Mapping[str, Any], field: str) -> dict[str, float]:
-    result = _number_map(value, field)
+def _non_negative_number_map(value: Mapping[str, Any], field_name: str) -> dict[str, float]:
+    result = _number_map(value, field_name)
     if any(number < 0.0 for number in result.values()):
-        raise DemoValidationError(f"{field} values must be non-negative")
+        raise DemoValidationError(f"{field_name} values must be non-negative")
     return result
 
 
@@ -82,10 +104,7 @@ class DemoUser:
 
     def __post_init__(self) -> None:
         _required_text(self.user_id, "user_id")
-        if isinstance(self.history_count, bool) or not isinstance(self.history_count, int):
-            raise DemoValidationError("history_count must be an integer")
-        if self.history_count < 0:
-            raise DemoValidationError("history_count must be non-negative")
+        _non_negative_int(self.history_count, "history_count")
         if len(self.history_item_ids) != len(set(self.history_item_ids)):
             raise DemoValidationError("history_item_ids must be unique")
         for item_id in self.history_item_ids:
@@ -130,11 +149,13 @@ class DemoRanking:
     component_scores: Mapping[str, float]
     aspect_weight: float = 0.0
     support: float = 0.0
+    aspect_in_score: bool = True
+    dominant_score_part: str | None = None
+    fallback_reason: str | None = None
 
     def __post_init__(self) -> None:
         _required_text(self.item_id, "ranking item_id")
-        if isinstance(self.rank, bool) or not isinstance(self.rank, int) or self.rank < 1:
-            raise DemoValidationError("ranking rank must be a positive integer")
+        _positive_int(self.rank, "ranking rank")
         total_score = _finite_number(self.total_score, "ranking total_score")
         component_scores = _number_map(self.component_scores, "component_scores")
         aspect_weight = _finite_number(self.aspect_weight, "aspect_weight")
@@ -143,10 +164,16 @@ class DemoRanking:
             raise DemoValidationError("aspect_weight must be between 0 and 1")
         if not 0.0 <= support <= 1.0:
             raise DemoValidationError("support must be between 0 and 1")
+        if not isinstance(self.aspect_in_score, bool):
+            raise DemoValidationError("aspect_in_score must be a boolean")
+        dominant = _optional_text(self.dominant_score_part, "dominant_score_part")
+        fallback = _optional_text(self.fallback_reason, "fallback_reason")
         object.__setattr__(self, "total_score", total_score)
         object.__setattr__(self, "component_scores", component_scores)
         object.__setattr__(self, "aspect_weight", aspect_weight)
         object.__setattr__(self, "support", support)
+        object.__setattr__(self, "dominant_score_part", dominant)
+        object.__setattr__(self, "fallback_reason", fallback)
 
 
 @dataclass(frozen=True)
@@ -160,28 +187,42 @@ class DemoEvidence:
     support: float
     text: str
     timestamp: str
+    start: int | None = None
+    end: int | None = None
+    role: str | None = None
+    verified: bool = False
 
     def __post_init__(self) -> None:
-        for value, field in (
+        for value, field_name in (
             (self.item_id, "evidence item_id"),
             (self.aspect, "evidence aspect"),
             (self.review_id, "evidence review_id"),
             (self.text, "evidence text"),
         ):
-            _required_text(value, field)
+            _required_text(value, field_name)
         if self.sentiment not in {"positive", "negative", "neutral"}:
             raise DemoValidationError("evidence sentiment must be positive, negative, or neutral")
         support = _finite_number(self.support, "evidence support")
         if not 0.0 <= support <= 1.0:
             raise DemoValidationError("evidence support must be between 0 and 1")
         timestamp = _timestamp_text(self.timestamp, "evidence timestamp")
+        if self.start is not None:
+            _non_negative_int(self.start, "evidence start")
+        if self.end is not None:
+            _non_negative_int(self.end, "evidence end")
+            if self.start is not None and self.end < self.start:
+                raise DemoValidationError("evidence end must be >= start")
+        if self.role is not None and self.role not in EVIDENCE_ROLES:
+            raise DemoValidationError("evidence role must be supporting or opposing")
+        if not isinstance(self.verified, bool):
+            raise DemoValidationError("evidence verified must be a boolean")
         object.__setattr__(self, "support", support)
         object.__setattr__(self, "timestamp", timestamp)
 
     def to_display(self) -> dict[str, Any]:
         """Return fields that are safe for the presenter view."""
 
-        return {
+        payload: dict[str, Any] = {
             "aspect": self.aspect,
             "review_id": self.review_id,
             "sentiment": self.sentiment,
@@ -189,6 +230,90 @@ class DemoEvidence:
             "text": self.text,
             "timestamp": self.timestamp,
         }
+        if self.role is not None:
+            payload["role"] = self.role
+        if self.verified:
+            payload["verified"] = True
+        return payload
+
+
+@dataclass(frozen=True)
+class DemoClaim:
+    """One prepared explanation claim for a (user, item) recommendation."""
+
+    item_id: str
+    aspect: str
+    status: str
+    sentiment_direction: str
+    positive_share: float | None
+    support: float
+    distinct_author_count: int
+    score_contribution: float
+    aspect_in_score: bool
+    dominant_score_part: str | None
+    refusal_reason: str | None
+    display_verified: bool
+    cited_evidence: tuple[DemoEvidence, ...] = ()
+
+    def __post_init__(self) -> None:
+        _required_text(self.item_id, "claim item_id")
+        _required_text(self.aspect, "claim aspect")
+        if self.status not in CLAIM_STATUSES:
+            raise DemoValidationError(f"claim status is invalid: {self.status}")
+        if self.sentiment_direction not in CLAIM_DIRECTIONS:
+            raise DemoValidationError(
+                f"claim sentiment_direction is invalid: {self.sentiment_direction}"
+            )
+        if self.positive_share is not None:
+            share = _finite_number(self.positive_share, "claim positive_share")
+            if not 0.0 <= share <= 1.0:
+                raise DemoValidationError("claim positive_share must be between 0 and 1")
+            object.__setattr__(self, "positive_share", share)
+        support = _finite_number(self.support, "claim support")
+        if not 0.0 <= support <= 1.0:
+            raise DemoValidationError("claim support must be between 0 and 1")
+        _non_negative_int(self.distinct_author_count, "claim distinct_author_count")
+        contribution = _finite_number(self.score_contribution, "claim score_contribution")
+        if not isinstance(self.aspect_in_score, bool):
+            raise DemoValidationError("claim aspect_in_score must be a boolean")
+        if not isinstance(self.display_verified, bool):
+            raise DemoValidationError("claim display_verified must be a boolean")
+        dominant = _optional_text(self.dominant_score_part, "claim dominant_score_part")
+        refusal = _optional_text(self.refusal_reason, "claim refusal_reason")
+        passages = tuple(self.cited_evidence)
+        for passage in passages:
+            if not isinstance(passage, DemoEvidence):
+                raise DemoValidationError("claim cited_evidence must contain DemoEvidence items")
+            if passage.item_id != self.item_id:
+                raise DemoValidationError("claim cited_evidence item_id must match claim item_id")
+        object.__setattr__(self, "support", support)
+        object.__setattr__(self, "score_contribution", contribution)
+        object.__setattr__(self, "dominant_score_part", dominant)
+        object.__setattr__(self, "refusal_reason", refusal)
+        object.__setattr__(self, "cited_evidence", passages)
+
+
+@dataclass(frozen=True)
+class DemoGraphPath:
+    """One aggregated 3-hop user -> history item -> co-reviewers -> item path."""
+
+    user_id: str
+    item_id: str
+    history_item_id: str
+    history_item_title: str
+    shared_reviewers: int
+    weight: float
+
+    def __post_init__(self) -> None:
+        _required_text(self.user_id, "graph_path user_id")
+        _required_text(self.item_id, "graph_path item_id")
+        _required_text(self.history_item_id, "graph_path history_item_id")
+        _required_text(self.history_item_title, "graph_path history_item_title")
+        _positive_int(self.shared_reviewers, "graph_path shared_reviewers")
+        weight = _finite_number(self.weight, "graph_path weight")
+        if weight <= 0.0:
+            raise DemoValidationError("graph_path weight must be positive")
+        object.__setattr__(self, "weight", weight)
 
 
 @dataclass(frozen=True)
@@ -203,14 +328,14 @@ class DemoMetric:
     model_hash: str
 
     def __post_init__(self) -> None:
-        for value, field in (
+        for value, field_name in (
             (self.metric, "metric"),
             (self.split_role, "split_role"),
             (self.run_id, "run_id"),
             (self.model_id, "model_id"),
             (self.model_hash, "model_hash"),
         ):
-            _required_text(value, field)
+            _required_text(value, field_name)
         object.__setattr__(self, "value", _finite_number(self.value, "metric value"))
 
 
@@ -229,6 +354,12 @@ class DemoBundle:
     rankings: Mapping[str, Mapping[str, tuple[DemoRanking, ...]]]
     evidence: tuple[DemoEvidence, ...]
     metrics: tuple[DemoMetric, ...]
+    synthetic: bool = False
+    baseline_model_id: str = "b0_most_popular"
+    default_model_id: str = "t0_trustrec"
+    claims: Mapping[str, Mapping[str, DemoClaim]] = field(default_factory=dict)
+    graph_paths: Mapping[str, Mapping[str, tuple[DemoGraphPath, ...]]] = field(default_factory=dict)
+    evaluation_summary: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -256,6 +387,12 @@ class DemoRecommendation:
     temporary_priorities: Mapping[str, float]
     effective_aspect_weights: Mapping[str, float]
     evidence_state: str
+    claim: DemoClaim | None = None
+    aspect_in_score: bool = True
+    dominant_score_part: str | None = None
+    fallback_reason: str | None = None
+    graph_paths: tuple[DemoGraphPath, ...] = ()
+    personalized_by_priorities: bool = False
 
 
 def _parse_user(source: Mapping[str, Any]) -> DemoUser:
@@ -292,6 +429,9 @@ def _parse_ranking(source: Mapping[str, Any]) -> DemoRanking:
         component_scores=_number_map(source.get("component_scores"), "component_scores"),
         aspect_weight=source.get("aspect_weight", 0.0),
         support=source.get("support", 0.0),
+        aspect_in_score=source.get("aspect_in_score", True),
+        dominant_score_part=source.get("dominant_score_part"),
+        fallback_reason=source.get("fallback_reason"),
     )
 
 
@@ -304,6 +444,47 @@ def _parse_evidence(source: Mapping[str, Any]) -> DemoEvidence:
         support=source.get("support"),
         text=_required_text(source.get("text"), "evidence text"),
         timestamp=_timestamp_text(source.get("timestamp"), "evidence timestamp"),
+        start=source.get("start"),
+        end=source.get("end"),
+        role=source.get("role"),
+        verified=source.get("verified", False),
+    )
+
+
+def _parse_claim(source: Mapping[str, Any]) -> DemoClaim:
+    cited_raw = source.get("cited_evidence", [])
+    if not isinstance(cited_raw, list):
+        raise DemoValidationError("claim cited_evidence must be a list")
+    cited = tuple(_parse_evidence(_mapping(row, "claim cited_evidence row")) for row in cited_raw)
+    return DemoClaim(
+        item_id=_required_text(source.get("item_id"), "claim item_id"),
+        aspect=_required_text(source.get("aspect"), "claim aspect"),
+        status=_required_text(source.get("status"), "claim status"),
+        sentiment_direction=_required_text(
+            source.get("sentiment_direction"), "claim sentiment_direction"
+        ),
+        positive_share=source.get("positive_share"),
+        support=source.get("support", 0.0),
+        distinct_author_count=source.get("distinct_author_count", 0),
+        score_contribution=source.get("score_contribution", 0.0),
+        aspect_in_score=source.get("aspect_in_score", True),
+        dominant_score_part=source.get("dominant_score_part"),
+        refusal_reason=source.get("refusal_reason"),
+        display_verified=source.get("display_verified", False),
+        cited_evidence=cited,
+    )
+
+
+def _parse_graph_path(source: Mapping[str, Any]) -> DemoGraphPath:
+    return DemoGraphPath(
+        user_id=_required_text(source.get("user_id"), "graph_path user_id"),
+        item_id=_required_text(source.get("item_id"), "graph_path item_id"),
+        history_item_id=_required_text(source.get("history_item_id"), "graph_path history_item_id"),
+        history_item_title=_required_text(
+            source.get("history_item_title"), "graph_path history_item_title"
+        ),
+        shared_reviewers=source.get("shared_reviewers"),
+        weight=source.get("weight"),
     )
 
 
@@ -396,6 +577,73 @@ def _parse_bundle(payload: Mapping[str, Any]) -> DemoBundle:
         raise DemoValidationError("metrics must be a list")
     metrics = tuple(_parse_metric(_mapping(row, "metric row")) for row in metrics_source)
 
+    synthetic = payload.get("synthetic", False)
+    if not isinstance(synthetic, bool):
+        raise DemoValidationError("synthetic must be a boolean")
+
+    default_baseline = (
+        "b5_recent_popularity" if "b5_recent_popularity" in rankings else "b0_most_popular"
+    )
+    baseline_model_id = _optional_text(payload.get("baseline_model_id"), "baseline_model_id")
+    baseline_model_id = baseline_model_id or default_baseline
+    if baseline_model_id not in rankings:
+        baseline_model_id = next(iter(rankings))
+
+    fallback_default = "h0_fixed_hybrid" if "h0_fixed_hybrid" in rankings else "t0_trustrec"
+    default_model_id = _optional_text(payload.get("default_model_id"), "default_model_id")
+    default_model_id = default_model_id or fallback_default
+    if default_model_id not in rankings:
+        default_model_id = next(iter(rankings))
+
+    claims_source = payload.get("claims", {})
+    if not isinstance(claims_source, Mapping):
+        raise DemoValidationError("claims must be an object")
+    claims: dict[str, dict[str, DemoClaim]] = {}
+    for raw_user_id, raw_items in claims_source.items():
+        user_id = _required_text(raw_user_id, "claims user_id")
+        if user_id not in users:
+            raise DemoValidationError(f"claims user_id is unknown: {user_id}")
+        user_claims_source = _mapping(raw_items, f"claims.{user_id}")
+        user_claims: dict[str, DemoClaim] = {}
+        for raw_item_id, raw_claim in user_claims_source.items():
+            item_id = _required_text(raw_item_id, "claims item_id")
+            if item_id not in items:
+                raise DemoValidationError(f"claims item_id is not present in items: {item_id}")
+            claim = _parse_claim(_mapping(raw_claim, f"claims.{user_id}.{item_id}"))
+            if claim.item_id != item_id:
+                raise DemoValidationError("claim item_id does not match map key")
+            user_claims[item_id] = claim
+        claims[user_id] = user_claims
+
+    graph_paths_source = payload.get("graph_paths", {})
+    if not isinstance(graph_paths_source, Mapping):
+        raise DemoValidationError("graph_paths must be an object")
+    graph_paths: dict[str, dict[str, tuple[DemoGraphPath, ...]]] = {}
+    for raw_user_id, raw_items in graph_paths_source.items():
+        user_id = _required_text(raw_user_id, "graph_paths user_id")
+        if user_id not in users:
+            raise DemoValidationError(f"graph_paths user_id is unknown: {user_id}")
+        user_paths_source = _mapping(raw_items, f"graph_paths.{user_id}")
+        user_paths: dict[str, tuple[DemoGraphPath, ...]] = {}
+        for raw_item_id, raw_list in user_paths_source.items():
+            item_id = _required_text(raw_item_id, "graph_paths item_id")
+            if item_id not in items:
+                raise DemoValidationError(f"graph_paths item_id is not present in items: {item_id}")
+            if not isinstance(raw_list, list):
+                raise DemoValidationError(f"graph_paths.{user_id}.{item_id} must be a list")
+            parsed_paths = tuple(
+                _parse_graph_path(_mapping(row, "graph_path row")) for row in raw_list
+            )
+            for path in parsed_paths:
+                if path.user_id != user_id or path.item_id != item_id:
+                    raise DemoValidationError("graph_path user_id/item_id does not match map key")
+            user_paths[item_id] = parsed_paths
+        graph_paths[user_id] = user_paths
+
+    evaluation_summary = payload.get("evaluation_summary", {})
+    if not isinstance(evaluation_summary, Mapping):
+        raise DemoValidationError("evaluation_summary must be an object")
+
     return DemoBundle(
         schema_version=schema_version,
         snapshot_id=snapshot_id,
@@ -408,6 +656,12 @@ def _parse_bundle(payload: Mapping[str, Any]) -> DemoBundle:
         rankings=rankings,
         evidence=evidence,
         metrics=metrics,
+        synthetic=synthetic,
+        baseline_model_id=baseline_model_id,
+        default_model_id=default_model_id,
+        claims=claims,
+        graph_paths=graph_paths,
+        evaluation_summary=dict(evaluation_summary),
     )
 
 
@@ -459,6 +713,20 @@ def evidence_for_item(bundle: DemoBundle, item_id: str) -> tuple[DemoEvidence, .
     )
 
 
+def claim_for_recommendation(bundle: DemoBundle, user_id: str, item_id: str) -> DemoClaim | None:
+    """Return the prepared claim for a (user, item) recommendation if available."""
+
+    return bundle.claims.get(user_id, {}).get(item_id)
+
+
+def graph_paths_for_recommendation(
+    bundle: DemoBundle, user_id: str, item_id: str
+) -> tuple[DemoGraphPath, ...]:
+    """Return aggregated 3-hop graph paths explaining why an item connects to user history."""
+
+    return bundle.graph_paths.get(user_id, {}).get(item_id, ())
+
+
 def evidence_state(rows: Sequence[DemoEvidence]) -> str:
     """Return the support state that the view must show."""
 
@@ -470,6 +738,15 @@ def evidence_state(rows: Sequence[DemoEvidence]) -> str:
     if max(row.support for row in rows) < SUPPORT_THRESHOLD:
         return "insufficient_support"
     return "supported"
+
+
+def _claim_evidence_state(bundle: DemoBundle, user_id: str, item_id: str) -> str:
+    claim = claim_for_recommendation(bundle, user_id, item_id)
+    if claim is not None:
+        if claim.status == "supported" and claim.sentiment_direction == "conflicting":
+            return "conflicting"
+        return claim.status
+    return evidence_state(evidence_for_item(bundle, item_id))
 
 
 def _effective_weights(
@@ -509,7 +786,8 @@ def _validated_priorities(
         value = _finite_number(raw_value, f"priority.{aspect}")
         if value < 0.0:
             raise DemoValidationError("priority values must be non-negative")
-        result[aspect] = value
+        if value > 0.0:
+            result[aspect] = value
     return result
 
 
@@ -538,16 +816,36 @@ def rank_recommendations(
         known_aspects.update(item.aspect_scores)
     validated_priorities = _validated_priorities(priorities, known_aspects)
     effective_weights = _effective_weights(user.learned_aspect_weights, validated_priorities)
+
+    base_scores = [row.total_score for row in model_rows]
+    min_base, max_base = min(base_scores), max(base_scores)
+    span_base = max_base - min_base
+
     recommendations: list[DemoRecommendation] = []
     for row in model_rows:
         item = bundle.items[row.item_id]
         score_parts = dict(row.component_scores)
         total_score = row.total_score
-        if model_id == "t0_trustrec" and row.aspect_weight > 0.0:
-            adjusted_aspect = _weighted_aspect_score(item.aspect_scores, effective_weights)
-            original_aspect = score_parts.get("aspect", 0.0)
-            score_parts["aspect"] = row.aspect_weight * adjusted_aspect
-            total_score = row.total_score - original_aspect + score_parts["aspect"]
+        personalized_by_priorities = False
+        if model_id in {"t0_trustrec", "h0_fixed_hybrid"} and (
+            model_id == "t0_trustrec" or validated_priorities
+        ):
+            if row.aspect_weight > 0.0 and row.aspect_in_score:
+                adjusted_aspect = _weighted_aspect_score(item.aspect_scores, effective_weights)
+                original_aspect = score_parts.get("aspect", 0.0)
+                score_parts["aspect"] = row.aspect_weight * adjusted_aspect
+                total_score = row.total_score - original_aspect + score_parts["aspect"]
+                personalized_by_priorities = bool(validated_priorities)
+            elif model_id == "h0_fixed_hybrid" and not row.aspect_in_score and validated_priorities:
+                # Interactive cold-start priority blending leaves learned weights untouched.
+                norm_base = (row.total_score - min_base) / span_base if span_base > 0.0 else 0.5
+                adjusted_aspect = _weighted_aspect_score(item.aspect_scores, effective_weights)
+                interactive_aspect = INTERACTIVE_COLD_ASPECT_WEIGHT * adjusted_aspect
+                score_parts["base_normalized"] = (1.0 - INTERACTIVE_COLD_ASPECT_WEIGHT) * norm_base
+                score_parts["interactive_aspect"] = interactive_aspect
+                total_score = score_parts["base_normalized"] + interactive_aspect
+                personalized_by_priorities = True
+        claim = claim_for_recommendation(bundle, user_id, item.item_id)
         recommendations.append(
             DemoRecommendation(
                 model_id=model_id,
@@ -561,12 +859,19 @@ def rank_recommendations(
                 learned_aspect_weights=dict(user.learned_aspect_weights),
                 temporary_priorities=dict(validated_priorities),
                 effective_aspect_weights=dict(effective_weights),
-                evidence_state=evidence_state(evidence_for_item(bundle, item.item_id)),
+                evidence_state=_claim_evidence_state(bundle, user_id, item.item_id),
+                claim=claim,
+                aspect_in_score=row.aspect_in_score,
+                dominant_score_part=row.dominant_score_part,
+                fallback_reason=row.fallback_reason,
+                graph_paths=graph_paths_for_recommendation(bundle, user_id, item.item_id),
+                personalized_by_priorities=personalized_by_priorities,
             )
         )
-    recommendations.sort(
-        key=lambda recommendation: (-recommendation.total_score, recommendation.item_id)
-    )
+    if validated_priorities:
+        recommendations.sort(key=lambda rec: (-rec.total_score, rec.item_id))
+    else:
+        recommendations.sort(key=lambda rec: (rec.rank, -rec.total_score, rec.item_id))
     return tuple(
         DemoRecommendation(
             model_id=recommendation.model_id,
@@ -581,6 +886,12 @@ def rank_recommendations(
             temporary_priorities=recommendation.temporary_priorities,
             effective_aspect_weights=recommendation.effective_aspect_weights,
             evidence_state=recommendation.evidence_state,
+            claim=recommendation.claim,
+            aspect_in_score=recommendation.aspect_in_score,
+            dominant_score_part=recommendation.dominant_score_part,
+            fallback_reason=recommendation.fallback_reason,
+            graph_paths=recommendation.graph_paths,
+            personalized_by_priorities=recommendation.personalized_by_priorities,
         )
         for index, recommendation in enumerate(recommendations[:k], start=1)
     )
@@ -603,17 +914,22 @@ def compare_rankings(
 __all__ = [
     "DEFAULT_BUNDLE_PATH",
     "DemoBundle",
+    "DemoClaim",
     "DemoEvidence",
+    "DemoGraphPath",
     "DemoItem",
     "DemoLoadResult",
     "DemoMetric",
     "DemoRecommendation",
     "DemoUser",
     "DemoValidationError",
+    "INTERACTIVE_COLD_ASPECT_WEIGHT",
     "SUPPORT_THRESHOLD",
+    "claim_for_recommendation",
     "compare_rankings",
     "evidence_for_item",
     "evidence_state",
+    "graph_paths_for_recommendation",
     "load_demo_bundle",
     "load_demo_bundle_with_fallback",
     "rank_recommendations",

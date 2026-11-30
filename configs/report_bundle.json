@@ -1,9 +1,60 @@
 {
   "artifacts": [
     {
+      "artifact_id": "game_snapshot_manifest",
+      "availability": "external",
+      "path": "data/processed/video_games/video_games-full-d6c4efeb74aa-games/snapshot.json",
+      "sha256": "d279fe21a0e6cd4372f3cfec8d3a15ece3415b4a270be3633408d1f62155a75e"
+    },
+    {
+      "artifact_id": "game_explanations_summary",
+      "availability": "external",
+      "path": "artifacts/explanations/games_t1_h0_k10/summary.json",
+      "sha256": "3d0553e18579c74c9c3bb0c168b571a26beacd0e75f1a2401f850cbdc428a28e"
+    },
+    {
+      "artifact_id": "game_recommendation_manifest",
+      "availability": "external",
+      "path": "reports/generated/t8-games-t1-models.manifest.json",
+      "sha256": "ee0a9e6365140379ea45fffd303cd9ba67dadbb67e1b4d8b258875c238264912"
+    },
+    {
+      "artifact_id": "game_recommendation_metrics",
+      "availability": "external",
+      "copy": false,
+      "path": "reports/generated/t8-games-t1-models.json",
+      "sha256": "3a32764a472b7b190828b547e7e90f2b816bb796e94956141f63d9f3bf500311"
+    },
+    {
+      "artifact_id": "game_verification_summary",
+      "availability": "external",
+      "path": "artifacts/explanations/games_t1_h0_k10_verified/summary.json",
+      "sha256": "4e68ce233de2bc9e89314b011fab2e6773b7d8e14e3347c6816155996dbb4efc"
+    },
+    {
+      "artifact_id": "game_independent_audit",
+      "availability": "external",
+      "copy": false,
+      "path": "reports/generated/t8-games-t1-judge-deepseek-v4-pro.json",
+      "sha256": "f98e65fd499d1660b179390fd6c5dfe3332e2e4ea2feb91c3d182f25e288a694"
+    },
+    {
       "artifact_id": "snapshot_manifest",
       "path": "docs/tasks/t1_2_full_snapshot_manifest.json",
       "sha256": "27330c427abf9c4f78cda934f2576ba3ed37b2f891ee6c150ef4adcbd136b10c"
+    },
+    {
+      "artifact_id": "full_recommendation_manifest",
+      "availability": "external",
+      "path": "reports/generated/t6-4-video-games-t1-adr0017.manifest.json",
+      "sha256": "25868a0e6e1e94e23ff79ba6b50b010720c4ac0f10cbb697782e1f586b994f86"
+    },
+    {
+      "artifact_id": "full_recommendation_metrics",
+      "availability": "external",
+      "copy": false,
+      "path": "reports/generated/t6-4-video-games-t1-adr0017.json",
+      "sha256": "0eb9243adada6d369923b4465cbaacf0b888756f464d343cab6b4972e5880acb"
     },
     {
       "artifact_id": "nlp_manifest",
@@ -17,6 +68,12 @@
       "sha256": "3406431874712d24a9eb1493ed8c57142fe1bbcc627b4395a57166a1f0e34eb8"
     },
     {
+      "artifact_id": "real_demo_manifest",
+      "availability": "external",
+      "path": "artifacts/demo/games_t1_demo_bundle.manifest.json",
+      "sha256": "198b32d450178d8b7d9650eef4c1ae9565c3a1d2af4126b42787c14effd86d68"
+    },
+    {
       "artifact_id": "demo_manifest",
       "path": "app/demo_bundle.manifest.json",
       "sha256": "58e21eeebeed9f528ff7f62c68fdd28bacb62cf9ae191e50ec2dc17b15284b9c"
@@ -26,20 +83,318 @@
       "copy": true,
       "path": "app/demo_bundle.json",
       "sha256": "841ba49dd421b1f350bf370b15dfceff5550c1edd5bbc7d73f80c5daefea3285"
-    },
-    {
-      "artifact_id": "recommendation_manifest",
-      "availability": "external",
-      "path": "reports/generated/t5-1-video-games-t1-seed07.manifest.json"
-    },
-    {
-      "artifact_id": "recommendation_metrics",
-      "availability": "external",
-      "path": "reports/generated/t5-1-video-games-t1-seed07.json"
     }
   ],
-  "bundle_id": "t5-3-trustrec-report-v1",
+  "bundle_id": "t7-5-trustrec-report-v3",
   "claims": [
+    {
+      "claim_id": "game-explanations-verified-coverage",
+      "evidence": [
+        {
+          "artifact_id": "game_verification_summary",
+          "label": "verified distinct displayed claims kept",
+          "pointer": "/displayed_claims_kept"
+        },
+        {
+          "artifact_id": "game_verification_summary",
+          "label": "total distinct displayed claims",
+          "pointer": "/displayed_claims"
+        },
+        {
+          "artifact_id": "game_verification_summary",
+          "label": "verified displayed recommendation views kept",
+          "pointer": "/views_kept"
+        },
+        {
+          "artifact_id": "game_verification_summary",
+          "label": "verified supported share across all 473,070 recommendations",
+          "pointer": "/recommendation_status_share/supported"
+        }
+      ],
+      "kind": "measured",
+      "metric": "verified_explanation_coverage",
+      "model_id": "gpt-6.1-sol",
+      "run_id": "t8-games-t1-verification",
+      "statement": "Under ADR-0020 display passage verification with gpt-6.1-sol, 6,746 of 6,843 distinct displayed claims (98.58%) and 471,058 of 471,200 displayed views (99.97%) retain verified passages, keeping 99.57% of all 473,070 game-only H0 top-10 recommendations supported.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-explanations-independent-audit",
+      "evidence": [
+        {
+          "artifact_id": "game_independent_audit",
+          "label": "derived support across 300 stratified claims",
+          "pointer": "/summary/all_direction_strata/claim_supported_derived"
+        },
+        {
+          "artifact_id": "game_independent_audit",
+          "label": "top-30 exposure-weighted derived support",
+          "pointer": "/summary/stratum:top_exposure/claim_supported_derived_weighted_by_recommendations"
+        },
+        {
+          "artifact_id": "game_independent_audit",
+          "label": "traceable cited passages",
+          "pointer": "/traceability/traceable"
+        },
+        {
+          "artifact_id": "game_independent_audit",
+          "label": "checked cited passages",
+          "pointer": "/traceability/passages"
+        }
+      ],
+      "kind": "measured",
+      "metric": "llm_judge_derived_support",
+      "model_id": "deepseek-v4-pro",
+      "run_id": "t8-games-t1-judge",
+      "statement": "An independent deepseek-v4-pro audit of the ADR-0020 verified explanations finds 86.7% derived support across 300 stratified claims (positive 88.0%, negative 80.0%, mixed 92.0%; 94.8% aspect-correct; 100.0% product-correct) and 93.3% (90.4% exposure-weighted) on the top-30 most-shown claims, with 952 of 952 cited passages traceable to source reviews (LLM agreement, not human ground truth).",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-explanations-coverage-overall",
+      "evidence": [
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "supported claim share (473,070 top-10 recommendations)",
+          "pointer": "/metrics/status_share/supported"
+        }
+      ],
+      "kind": "measured",
+      "metric": "explanation_coverage",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t8-games-t1-explanations",
+      "statement": "Before external display verification, 99.60% (471,200 of 473,070) of game-only H0 top-10 recommendations carry a supported claim.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-explanations-coverage-aspect-scored",
+      "evidence": [
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "supported share when aspect is in ranking score",
+          "pointer": "/metrics/status_by_aspect_in_score/True/supported"
+        }
+      ],
+      "kind": "measured",
+      "metric": "explanation_coverage_aspect_scored",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t8-games-t1-explanations",
+      "statement": "Among the 62,120 recommendations where aspect evidence enters the ranking score (users with positive history), 97.56% carry a supported claim.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-explanations-faithfulness",
+      "evidence": [
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "faithful claims count (of 60,607 tested)",
+          "pointer": "/metrics/faithfulness/counts/all/faithful"
+        },
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "cited removal leaves top-10 count",
+          "pointer": "/metrics/faithfulness/counts/all/leaves_top_k"
+        },
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "random removal leaves top-10 count",
+          "pointer": "/metrics/faithfulness/counts/all/random_leaves_top_k"
+        }
+      ],
+      "kind": "measured",
+      "metric": "faithfulness_rate",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t8-games-t1-explanations",
+      "statement": "Removing all reviews mentioning the claimed aspect changes the aspect score more than removing an equal random sample of other reviews for 59,518 of 60,607 tested claims (98.20%), and removes 8,721 (14.39%) from top-10 versus 804 (1.33%) for random removal.",
+      "units": "count"
+    },
+    {
+      "claim_id": "game-explanations-median-delta",
+      "evidence": [
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "median absolute cited removal delta",
+          "pointer": "/metrics/faithfulness/median_abs_cited_score_delta"
+        },
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "median absolute random removal delta",
+          "pointer": "/metrics/faithfulness/median_abs_random_score_delta"
+        }
+      ],
+      "kind": "measured",
+      "metric": "median_abs_cited_score_delta",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t8-games-t1-explanations",
+      "statement": "The median absolute aspect-score change is 0.0204 under cited removal versus 0.0011 under random removal (about 18x larger).",
+      "units": "score"
+    },
+    {
+      "claim_id": "game-h0-ndcg10",
+      "evidence": [
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only H0 NDCG@10",
+          "pointer": "/models/h0_fixed_hybrid/metrics/ndcg@10"
+        },
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only H0 NDCG@10 delta vs B5",
+          "pointer": "/models/h0_fixed_hybrid/bootstrap/ndcg@10/delta_estimate"
+        }
+      ],
+      "kind": "measured",
+      "metric": "ndcg@10",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t8-games-t1-models",
+      "statement": "On the ADR-0022 game-only t1 test set (47,307 users), the selected H0 achieves NDCG@10 0.0238 (+0.0009 [+0.0005, +0.0013] over B5 recent popularity), meeting the ADR-0018 accuracy guardrail.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-h0-recall10-and-k5-k20",
+      "evidence": [
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only H0 Recall@10",
+          "pointer": "/models/h0_fixed_hybrid/metrics/recall@10"
+        },
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only H0 NDCG@5",
+          "pointer": "/models/h0_fixed_hybrid/metrics/ndcg@5"
+        },
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only H0 NDCG@20",
+          "pointer": "/models/h0_fixed_hybrid/metrics/ndcg@20"
+        }
+      ],
+      "kind": "measured",
+      "metric": "recall@10",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t8-games-t1-models",
+      "statement": "On the game-only t1 test set, H0 achieves Recall@10 0.0515, NDCG@5 0.0168, and NDCG@20 0.0369.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-h0-no-aspect-ablation",
+      "evidence": [
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only H0 without aspect NDCG@10",
+          "pointer": "/models/h0_no_aspect/metrics/ndcg@10"
+        },
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only B5 30d NDCG@10",
+          "pointer": "/models/b5_recent_popularity/metrics/ndcg@10"
+        }
+      ],
+      "kind": "measured",
+      "metric": "ndcg@10",
+      "model_id": "h0_no_aspect",
+      "run_id": "t8-games-t1-models",
+      "statement": "Removing the aspect term from game-only H0 yields NDCG@10 0.0237 (versus 0.0238 with aspect, and 0.0229 for B5 30-day recent popularity), confirming aspect evidence serves explanation rather than accuracy.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-baselines-b3-b0",
+      "evidence": [
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only B3 PPR NDCG@10",
+          "pointer": "/models/b3_ppr/metrics/ndcg@10"
+        },
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only B0 Popularity NDCG@10",
+          "pointer": "/models/b0_most_popular/metrics/ndcg@10"
+        }
+      ],
+      "kind": "measured",
+      "metric": "ndcg@10",
+      "model_id": "b3_ppr",
+      "run_id": "t8-games-t1-models",
+      "statement": "On the game-only t1 test set, B3 PPR achieves NDCG@10 0.0160 and B0 all-time popularity achieves 0.0146.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-h0-low-history-slice",
+      "evidence": [
+        {
+          "artifact_id": "game_recommendation_metrics",
+          "label": "game-only H0 1-2 history NDCG@10",
+          "pointer": "/models/h0_fixed_hybrid/slices/history/1-2/metrics/ndcg@10"
+        }
+      ],
+      "kind": "measured",
+      "metric": "ndcg@10",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t8-games-t1-models",
+      "statement": "For users with 1-2 past positive reviews (4,352 users) on the game-only view, H0 reaches NDCG@10 0.0285 (versus 0.0208 for B5 and 0.0235 for B3 PPR).",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "full-catalog-h0-and-b5-ndcg10",
+      "evidence": [
+        {
+          "artifact_id": "full_recommendation_metrics",
+          "label": "full-catalog ADR-0017 H0 NDCG@10",
+          "pointer": "/models/h0_fixed_hybrid/metrics/ndcg@10"
+        },
+        {
+          "artifact_id": "full_recommendation_metrics",
+          "label": "full-catalog B5 60d NDCG@10",
+          "pointer": "/models/b5_recent_popularity/metrics/ndcg@10"
+        }
+      ],
+      "kind": "measured",
+      "metric": "ndcg@10",
+      "model_id": "h0_fixed_hybrid",
+      "run_id": "t6-4-video-games-t1-adr0017",
+      "statement": "On the separate full-catalog t1 test set (61,775 users, including store credit), ADR-0017 H0 scores NDCG@10 0.1071 (+0.0007 over B5 60-day recent popularity at 0.1064).",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "full-catalog-b3-and-b0-ndcg10",
+      "evidence": [
+        {
+          "artifact_id": "full_recommendation_metrics",
+          "label": "full-catalog B3 PPR NDCG@10",
+          "pointer": "/models/b3_ppr/metrics/ndcg@10"
+        },
+        {
+          "artifact_id": "full_recommendation_metrics",
+          "label": "full-catalog B0 Popularity NDCG@10",
+          "pointer": "/models/b0_most_popular/metrics/ndcg@10"
+        }
+      ],
+      "kind": "measured",
+      "metric": "ndcg@10",
+      "model_id": "b3_ppr",
+      "run_id": "t6-4-video-games-t1-adr0017",
+      "statement": "On the full-catalog t1 test set, B3 PPR scores NDCG@10 0.0284 and B0 scores 0.0268.",
+      "units": "ratio"
+    },
+    {
+      "claim_id": "game-snapshot-counts",
+      "evidence": [
+        {
+          "artifact_id": "game_snapshot_manifest",
+          "label": "game-only fit interactions",
+          "pointer": "/derived_from/row_counts/fit_interactions/game_rows"
+        },
+        {
+          "artifact_id": "game_snapshot_manifest",
+          "label": "game-only test targets",
+          "pointer": "/derived_from/row_counts/test_targets/game_rows"
+        }
+      ],
+      "kind": "measured",
+      "metric": "game_interaction_count",
+      "run_id": "video_games-full-d6c4efeb74aa-games",
+      "statement": "The ADR-0022 game-only view keeps 1,434,666 fit interactions and 60,249 test targets after removing store credit and hardware/accessories.",
+      "units": "rows"
+    },
     {
       "claim_id": "snapshot-interaction-count",
       "evidence": [
@@ -47,17 +402,7 @@
           "artifact_id": "snapshot_manifest",
           "label": "interaction rows",
           "pointer": "/row_counts/interactions"
-        }
-      ],
-      "kind": "measured",
-      "metric": "interaction_count",
-      "run_id": "video_games-full-d6c4efeb74aa",
-      "statement": "The full Video Games snapshot contains 1717097 interaction rows.",
-      "units": "rows"
-    },
-    {
-      "claim_id": "snapshot-item-count",
-      "evidence": [
+        },
         {
           "artifact_id": "snapshot_manifest",
           "label": "unique items",
@@ -65,10 +410,10 @@
         }
       ],
       "kind": "measured",
-      "metric": "item_count",
+      "metric": "interaction_count",
       "run_id": "video_games-full-d6c4efeb74aa",
-      "statement": "The full Video Games snapshot contains 49749 unique items after the metadata join.",
-      "units": "items"
+      "statement": "The full Video Games snapshot contains 1,717,097 interaction rows across 49,749 unique items.",
+      "units": "rows"
     },
     {
       "claim_id": "nlp-dictionary-aspect-consistency",
@@ -77,13 +422,18 @@
           "artifact_id": "nlp_metrics",
           "label": "dictionary aspect micro F1",
           "pointer": "/metrics/dictionary/aspect/micro_f1"
+        },
+        {
+          "artifact_id": "nlp_metrics",
+          "label": "dictionary evidence offset validity",
+          "pointer": "/metrics/dictionary/evidence/valid_rate"
         }
       ],
       "kind": "measured",
       "metric": "aspect_micro_f1",
       "model_id": "dictionary",
       "run_id": "t2.3-nlp-baselines-v1",
-      "statement": "The dictionary baseline aspect micro F1 is 0.5085 on the frozen LLM pseudo-test.",
+      "statement": "The dictionary baseline reaches aspect micro F1 0.5085 with 1.0000 evidence offset validity on the frozen LLM pseudo-test (pseudo-label consistency, not human accuracy).",
       "units": "ratio"
     },
     {
@@ -99,24 +449,53 @@
       "metric": "aspect_micro_f1",
       "model_id": "tfidf_linear_svm",
       "run_id": "t2.3-nlp-baselines-v1",
-      "statement": "The TF-IDF plus Linear SVM baseline aspect micro F1 is 0.0920 on the frozen LLM pseudo-test.",
+      "statement": "The TF-IDF plus Linear SVM baseline reaches aspect micro F1 0.0920 on the frozen LLM pseudo-test.",
       "units": "ratio"
     },
     {
-      "claim_id": "nlp-evidence-offset-validity",
+      "claim_id": "real-demo-bundle-prepared",
       "evidence": [
         {
-          "artifact_id": "nlp_metrics",
-          "label": "dictionary evidence offset validity",
-          "pointer": "/metrics/dictionary/evidence/valid_rate"
+          "artifact_id": "real_demo_manifest",
+          "label": "real demo bundle synthetic flag",
+          "pointer": "/synthetic"
         }
       ],
-      "kind": "measured",
-      "metric": "evidence_offset_valid_rate",
-      "model_id": "dictionary",
-      "run_id": "t2.3-nlp-baselines-v1",
-      "statement": "The dictionary baseline produced valid evidence offsets for every eligible prediction row.",
-      "units": "ratio"
+      "kind": "design",
+      "metric": "demo_lineage",
+      "run_id": "t7-5-demo-video_games-full-d6c4efeb74aa-games",
+      "statement": "The prepared real-data Streamlit demo bundle serves 4 showcase users from the verified game-only t1 evaluation and explanation outputs (display_verified: true) with interactive temporary priorities, 3-hop PageRank graph paths, and embedded verification/audit summary tables.",
+      "units": "record"
+    },
+    {
+      "claim_id": "cold-start-descriptive-only-limit",
+      "evidence": [
+        {
+          "artifact_id": "game_explanations_summary",
+          "label": "cold-start recommendations without aspect in score",
+          "pointer": "/metrics/status_by_aspect_in_score/False/recommendations"
+        }
+      ],
+      "kind": "limitation",
+      "metric": "cold_start_recommendations",
+      "run_id": "t8-games-t1-explanations",
+      "statement": "For 410,950 of 473,070 game-only recommendations (86.87%, users without positive history), rankings use the B5 fallback and claims describe the game rather than personal preference.",
+      "units": "recommendations"
+    },
+    {
+      "claim_id": "llm-judge-is-not-human-ground-truth",
+      "evidence": [
+        {
+          "artifact_id": "game_independent_audit",
+          "label": "audit result classification",
+          "pointer": "/result_kind"
+        }
+      ],
+      "kind": "limitation",
+      "metric": "llm_agreement_boundary",
+      "run_id": "t8-games-t1-judge",
+      "statement": "The deepseek-v4-pro audit measures cross-vendor LLM agreement rather than human ground-truth accuracy; manual human spot checks use the exported stratified CSV sample.",
+      "units": "availability"
     },
     {
       "claim_id": "demo-fallback-is-synthetic",
@@ -130,23 +509,8 @@
       "kind": "synthetic",
       "metric": "demo_lineage",
       "run_id": "t5-2-demo-run",
-      "statement": "The checked-in demo fallback supports the presenter flow with synthetic records and does not support a production metric claim.",
+      "statement": "The checked-in demo fallback supports the presenter flow with synthetic records when no external bundle is configured and does not support a production metric claim.",
       "units": "record"
-    },
-    {
-      "claim_id": "recommendation-results-pending",
-      "evidence": [
-        {
-          "artifact_id": "recommendation_manifest",
-          "label": "external recommendation manifest",
-          "pointer": "/status"
-        }
-      ],
-      "kind": "limitation",
-      "metric": "recommendation_results",
-      "run_id": "t5-1-video-games-t1-seed07",
-      "statement": "The full recommendation metric table remains external because the temporal ranking inputs are not present in this checkout.",
-      "units": "availability"
     }
   ],
   "commands": [
@@ -159,6 +523,50 @@
       ]
     },
     {
+      "command": "PYTHONPATH=src python3 scripts/build_game_view.py --snapshot-manifest data/manifests/video_games-full-d6c4efeb74aa.json --t0-scope artifacts/scope/item_scope_t0.json --t1-scope artifacts/scope/item_scope_t1.json --output-dir data/processed/video_games/video_games-full-d6c4efeb74aa-games",
+      "command_id": "build_game_view",
+      "prerequisites": [
+        "Curate gpt-6-luna labels and classify item scope with scripts/classify_item_scope.py."
+      ]
+    },
+    {
+      "command": "PYTHONPATH=src python3 scripts/run_explanations_batch.py --snapshot-manifest data/processed/video_games/video_games-full-d6c4efeb74aa-games/snapshot.json --evidence artifacts/evidence/t1_gpt-6-luna.jsonl --ranking artifacts/rankings/games/h0_t1.jsonl --h0 '{\"mf_weight\": 0.0, \"graph_weight\": 0.4, \"recency_weight\": 0.4, \"aspect_weight\": 0.2}' --mf-model artifacts/models/games/b2_t1.npz --graph-params '{\"damping\": 0.85, \"max_iter\": 100}' --normalization minmax --cold-start fallback --cold-window-days 30 --recency-window-days 30 --k 10 --max-claims 1 --workers 4 --output-dir artifacts/explanations/games_t1_h0_k10",
+      "command_id": "run_game_explanations",
+      "prerequisites": [
+        "Build the game-only view, export t1_gpt-6-luna.jsonl, and run game-only rankings."
+      ]
+    },
+    {
+      "command": "PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python3 scripts/verify_explanation_passages.py --explanations-dir artifacts/explanations/games_t1_h0_k10 --output-dir artifacts/explanations/games_t1_h0_k10_verified --cache artifacts/explanations/verifier_cache_gpt-6.1-sol.jsonl --model gpt-6.1-sol --base-url http://localhost:54369/v1 --api-key-env VERIFY_API_KEY --reasoning-effort \"\" --batch-size 8 --workers 8",
+      "command_id": "verify_game_explanations",
+      "prerequisites": [
+        "Set VERIFY_API_KEY in the environment before running.",
+        "Complete run_game_explanations first."
+      ]
+    },
+    {
+      "command": "PYTHONPATH=src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python3 scripts/run_explanation_judge.py --snapshot-manifest data/processed/video_games/video_games-full-d6c4efeb74aa-games/snapshot.json --explanations-dir artifacts/explanations/games_t1_h0_k10_verified --output reports/generated/t8-games-t1-judge-deepseek-v4-pro.json --model deepseek-v4-pro --base-url https://api.deepseek.com --api-key-env DEEPSEEK_API --reasoning-effort none --per-stratum 100 --top-exposure 30 --seed 7 --workers 8",
+      "command_id": "audit_game_explanations",
+      "prerequisites": [
+        "Set DEEPSEEK_API in the environment before running.",
+        "Complete verify_game_explanations first."
+      ]
+    },
+    {
+      "command": "PYTHONPATH=src python3 scripts/run_evaluation.py --snapshot-manifest data/processed/video_games/video_games-full-d6c4efeb74aa-games/snapshot.json --cutoff t1 --k 5 --k 10 --k 20 --model b0_most_popular=artifacts/rankings/games/b0_t1.jsonl --model b1_item_knn=artifacts/rankings/games/b1_t1.jsonl --model b2_bpr_mf=artifacts/rankings/games/b2_t1.jsonl --model b3_ppr=artifacts/rankings/games/b3_t1.jsonl --model b5_recent_popularity=artifacts/rankings/games/b5_t1_w30.jsonl --model h0_fixed_hybrid=artifacts/rankings/games/h0_t1.jsonl --model h0_no_aspect=artifacts/rankings/games/h0_no_aspect_t1.jsonl --model t0_trustrec=artifacts/rankings/games/t0_t1.jsonl --run-id t8-games-t1-models --output reports/generated/t8-games-t1-models.json --manifest reports/generated/t8-games-t1-models.manifest.json --reference-model b5_recent_popularity --bootstrap-seed 7 --seed 7",
+      "command_id": "run_game_evaluation",
+      "prerequisites": [
+        "Build the game-only view and generate all 8 game-only ranking files."
+      ]
+    },
+    {
+      "command": "PYTHONPATH=src python3 scripts/run_evaluation.py --snapshot-manifest data/manifests/video_games-full-d6c4efeb74aa.json --cutoff t1 --k 5 --k 10 --k 20 --model b0_most_popular=artifacts/rankings/full/b0_t1.jsonl --model b1_item_knn=artifacts/rankings/full/b1_t1.jsonl --model b2_bpr_mf=artifacts/rankings/full/b2_t1_seed07.jsonl --model b3_ppr=artifacts/rankings/full/b3_t1.jsonl --model b5_recent_popularity=artifacts/rankings/full/b5_t1_w60.jsonl --model h0_fixed_hybrid=artifacts/rankings/full/h0_t1_adr0017.jsonl --model h0_no_aspect=artifacts/rankings/full/h0_no_aspect_t1_adr0017.jsonl --model t0_trustrec=artifacts/rankings/full/t0_t1_adr0017.jsonl --run-id t6-4-video-games-t1-adr0017 --output reports/generated/t6-4-video-games-t1-adr0017.json --manifest reports/generated/t6-4-video-games-t1-adr0017.manifest.json --reference-model b5_recent_popularity --bootstrap-seed 7 --seed 7",
+      "command_id": "run_full_evaluation",
+      "prerequisites": [
+        "Build the full Video Games snapshot and generate all 8 full-catalog ranking files."
+      ]
+    },
+    {
       "command": "PYTHONPATH=src python3 scripts/run_nlp_baselines.py && PYTHONPATH=src python3 scripts/validate_nlp_baselines.py",
       "command_id": "run_nlp_baselines",
       "prerequisites": [
@@ -167,12 +575,10 @@
       ]
     },
     {
-      "command": "PYTHONPATH=src python3 scripts/run_evaluation.py --snapshot-manifest data/manifests/video_games-full-d6c4efeb74aa.json --cutoff t1 --model b0_most_popular=artifacts/rankings/b0_t1.jsonl --model b1_item_knn=artifacts/rankings/b1_t1.jsonl --model b2_bpr_mf=artifacts/rankings/b2_t1_seed07.jsonl --model b3_ppr=artifacts/rankings/b3_t1.jsonl --model h0_fixed_hybrid=artifacts/rankings/h0_t1.jsonl --model t0_trustrec=artifacts/rankings/t0_t1.jsonl --run-id t5-1-video-games-t1-seed07 --output reports/generated/t5-1-video-games-t1-seed07.json --manifest reports/generated/t5-1-video-games-t1-seed07.manifest.json --reference-model b0_most_popular",
-      "command_id": "run_recommendation_evaluation",
+      "command": "PYTHONPATH=src python3 scripts/build_demo_bundle.py --snapshot-manifest data/processed/video_games/video_games-full-d6c4efeb74aa-games/snapshot.json --evidence artifacts/evidence/t1_gpt-6-luna.jsonl --explanations-dir artifacts/explanations/games_t1_h0_k10_verified --audit-json reports/generated/t8-games-t1-judge-deepseek-v4-pro.json --ranking b5_recent_popularity=artifacts/rankings/games/b5_t1_w30.jsonl --ranking b3_ppr=artifacts/rankings/games/b3_t1.jsonl --ranking h0_fixed_hybrid=artifacts/rankings/games/h0_t1.jsonl --ranking b0_most_popular=artifacts/rankings/games/b0_t1.jsonl --evaluation-metrics reports/generated/t8-games-t1-models.json --export-human-check reports/generated/t7-5-human-check-sample.csv --output artifacts/demo/games_t1_demo_bundle.json",
+      "command_id": "build_real_demo",
       "prerequisites": [
-        "Create the full snapshot first.",
-        "Create all six ranking JSON Lines files with the same users, candidates, targets, and cutoff.",
-        "Run the command once for each final seed."
+        "Complete game-only evaluation, ADR-0020 verification, and independent judge audit runs."
       ]
     },
     {
@@ -184,10 +590,10 @@
       ]
     },
     {
-      "command": "PYTHONPATH=src python3 scripts/package_report.py --spec configs/report_bundle.json --output-dir reports/generated/t5-3",
-      "command_id": "package_t5_3",
+      "command": "PYTHONPATH=src python3 scripts/package_report.py --spec configs/report_bundle.json --output-dir reports/generated/t7-5-verified",
+      "command_id": "package_t7_5",
       "prerequisites": [
-        "Run the source experiments before publishing a production report.",
+        "Run the source experiments before packaging the report.",
         "Keep completed manifests unchanged."
       ]
     }
@@ -212,9 +618,57 @@
       "artifact_id": "research_claims_policy",
       "path": "docs/reference/research-claims.md",
       "sha256": "b6f6d5dbe09c8b0061a62271a84cee70877604b1e8230698b1e2bf23b410f886"
+    },
+    {
+      "artifact_id": "adr_0018",
+      "path": "docs/adr/0018-explanation-first-research-focus.md",
+      "sha256": "5ffde093743de61ff0638f0100abe19b0c6298d96c87c294949b9b05edddb80b"
+    },
+    {
+      "artifact_id": "adr_0022",
+      "path": "docs/adr/0022-game-only-recommendation-view.md",
+      "sha256": "24a6c8f4e3c63cbf739d9227f9878e6d08ae120bfec5e30561ef3b0fc3c2f1b9"
     }
   ],
   "runs": [
+    {
+      "command_id": "run_game_explanations",
+      "evidence_role": "explanation_test",
+      "manifest_artifact": "game_explanations_summary",
+      "run_id": "t8-games-t1-explanations"
+    },
+    {
+      "command_id": "verify_game_explanations",
+      "evidence_role": "explanation_audit",
+      "manifest_artifact": "game_verification_summary",
+      "run_id": "t8-games-t1-verification"
+    },
+    {
+      "command_id": "audit_game_explanations",
+      "evidence_role": "explanation_audit",
+      "manifest_artifact": "game_independent_audit",
+      "run_id": "t8-games-t1-judge"
+    },
+    {
+      "command_id": "run_game_evaluation",
+      "evidence_role": "recommendation_test",
+      "manifest_artifact": "game_recommendation_manifest",
+      "metrics_artifact": "game_recommendation_metrics",
+      "run_id": "t8-games-t1-models"
+    },
+    {
+      "command_id": "run_full_evaluation",
+      "evidence_role": "recommendation_test",
+      "manifest_artifact": "full_recommendation_manifest",
+      "metrics_artifact": "full_recommendation_metrics",
+      "run_id": "t6-4-video-games-t1-adr0017"
+    },
+    {
+      "command_id": "build_game_view",
+      "evidence_role": "snapshot",
+      "manifest_artifact": "game_snapshot_manifest",
+      "run_id": "video_games-full-d6c4efeb74aa-games"
+    },
     {
       "command_id": "build_full_snapshot",
       "evidence_role": "snapshot",
@@ -229,20 +683,18 @@
       "run_id": "t2.3-nlp-baselines-v1"
     },
     {
+      "command_id": "build_real_demo",
+      "evidence_role": "design",
+      "manifest_artifact": "real_demo_manifest",
+      "run_id": "t7-5-demo-video_games-full-d6c4efeb74aa-games"
+    },
+    {
       "command_id": "run_demo_smoke",
       "evidence_role": "synthetic",
       "manifest_artifact": "demo_manifest",
       "run_id": "t5-2-demo-run"
-    },
-    {
-      "availability": "external_pending",
-      "command_id": "run_recommendation_evaluation",
-      "evidence_role": "recommendation_test",
-      "manifest_artifact": "recommendation_manifest",
-      "metrics_artifact": "recommendation_metrics",
-      "run_id": "t5-1-video-games-t1-seed07"
     }
   ],
   "schema_version": 1,
-  "title": "TrustRec measured results and reproducibility bundle"
+  "title": "TrustRec measured results and reproducibility bundle (ADR-0018 & ADR-0022)"
 }
